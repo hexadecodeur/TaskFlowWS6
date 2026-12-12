@@ -2,16 +2,53 @@
 
 const mongoose = require('mongoose');
 const Project = require('../models/project.model');
+const Joi = require('joi');
 
 // Controller function to create a new project
 const createProject = async (req, res) => {
     try {
-        const { title, description, startDate, owner } = req.body;
-        const project = new Project({ title, description, startDate, owner });
+        // Define Joi validation schema
+        const schema = Joi.object({
+            title: Joi.string().required(),
+            description: Joi.string().optional(),
+            startDate: Joi.date().required(),
+            endDate: Joi.date().optional()
+        });
+
+        // Validate request body
+        const { error, value } = schema.validate(req.body);
+
+        // Return HTTP 400 if validation fails
+        if (error) {
+            return res.status(400).json({
+                message: error.details[0].message
+            });
+        }
+
+        // Retrieve validated project data
+        const { title, description, startDate, endDate } = value;
+
+        // Retrieve the authenticated user ID
+        const userId = req.auth.userId;
+        if (!userId) {
+            return res.status(401).json({ message: 'Unauthorized, please register or login'});
+        }
+        const project = new Project({
+            title,
+            description,
+            startDate,
+            endDate,
+            owner: userId,
+            members: [userId]
+        });
+
         await project.save();
+
         res.status(201).json(project);
+
     } catch (error) {
-        res.status(400).json({ message: error.message });
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
