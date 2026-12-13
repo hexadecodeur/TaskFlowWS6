@@ -2,6 +2,8 @@
 
 const mongoose = require('mongoose');
 const Project = require('../models/project.model');
+const Task = require('../models/task.model');
+const Tag = require('../models/tag.model');
 const Joi = require('joi');
 
 // Controller function to create a new project
@@ -12,7 +14,7 @@ const createProject = async (req, res) => {
             title: Joi.string().required(),
             description: Joi.string().optional(),
             startDate: Joi.date().required(),
-            endDate: Joi.date().optional()
+            endDate: Joi.date().min(Joi.ref('startDate')).optional().allow(null)
         });
 
         // Validate request body
@@ -73,16 +75,51 @@ const getAllProjects = async (req, res) => {
     }
 };
 
-// Controller function to get a project by ID
+// Controller function to retrieve a project by ID
 const getProjectById = async (req, res) => {
     try {
-        const project = await Project.findById(req.params.id);
-        if (!project) {
-            return res.status(404).json({ message: 'Project not found' });
+        // Retrieve project ID and authenticated user ID
+        const projectId = req.params.id;
+        const userId = req.auth.userId;
+
+        // Validate project ID
+        if (!mongoose.isObjectIdOrHexString(projectId)) {
+            return res.status(400).json({
+                message: 'Invalid project ID'
+            });
         }
+
+        // Find project in MongoDB
+        const project = await Project.findById(projectId);
+
+        // Check if project exists
+        if (!project) {
+            return res.status(404).json({
+                message: 'Project not found'
+            });
+        }
+
+        // Check if user is the owner
+        const isOwner = project.owner.equals(userId);
+
+        // Check if user is a member
+        const isMember = project.members.some(
+            member => member.equals(userId)
+        );
+
+        // Check user authorization
+        if (!isOwner && !isMember) {
+            return res.status(403).json({
+                message: 'Access denied'
+            });
+        }
+
+        // Return project
         res.status(200).json(project);
+
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
@@ -105,13 +142,64 @@ const updateProjectById = async (req, res) => {
 // Controller function to delete a project by ID
 const deleteProjectById = async (req, res) => {
     try {
-        const project = await Project.findByIdAndDelete(req.params.id);
-        if (!project) {
-            return res.status(404).json({ message: 'Project not found' });
+        // Retrieve project ID and authenticated user ID
+        const projectId = req.params.id;
+        const userId = req.auth.userId;
+
+        // Validate project ID
+        if (!mongoose.isObjectIdOrHexString(projectId)) {
+            return res.status(400).json({
+                message: 'Invalid project ID'
+            });
         }
-        res.status(200).json({ message: 'Project deleted successfully' });
+
+        // Find project in MongoDB
+        const project = await Project.findById(projectId);
+
+        // Check if project exists
+        if (!project) {
+            return res.status(404).json({
+                message: 'Project not found'
+            });
+        }
+
+        // Check if user is the owner
+        const isOwner = project.owner.equals(userId);
+
+        // Check user authorization
+        if (!isOwner) {
+            return res.status(403).json({
+            message: 'Access denied'
+            });
+        }
+
+        // Retrieve project tags
+        const tags = await Tag.find({ project: projectId }).select('_id');
+
+        // Extract tag IDs
+        const tagIds = tags.map(tag => tag._id);
+
+        // Delete project tasks
+        await Task.deleteMany({ project: projectId });
+
+        // Remove tag references from remaining tasks
+        await Task.updateMany(
+            { tags: { $in: tagIds } },
+            { $pull: { tags: { $in: tagIds } } }
+        );
+
+        // Delete project tags
+        await Tag.deleteMany({ project: projectId });
+
+        // Delete project
+        await project.deleteOne();
+
+        // Return success response
+        res.status(200).json({message: 'Project deleted successfully'});
+
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
