@@ -9,5 +9,7 @@ router.get('/', auth, projectController.getAllProjects);
 router.get('/:id', auth, projectController.getProjectById);
 router.patch('/:id', auth, projectController.updateProjectById);
 router.delete('/:id', auth, projectController.deleteProjectById);
+router.post('/:id/members', auth, projectController.addMemberProject);
+router.delete('/:id/members/:userId', auth, projectController.deleteMemberProject);
 
 module.exports = router;

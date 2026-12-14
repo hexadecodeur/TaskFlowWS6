@@ -2,7 +2,6 @@ const express = require('express');
 // Create an instance of the Express application
 const app = express();
 
-
 // Middleware to parse JSON request bodies
 app.use(express.json());
 
