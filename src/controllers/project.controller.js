@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Project = require('../models/project.model');
+const User = require('../models/user.model');
 const Task = require('../models/task.model');
 const Tag = require('../models/tag.model');
 const Joi = require('joi');
@@ -298,13 +299,89 @@ const deleteProjectById = async (req, res) => {
     }
 };
 
-// Controller function to add a member to a project
+// Controller function to add a member to a project (Authorized for project owners or ROLE_MANAGER users)
 
 const addMemberProject = async (req, res) => {
     try{
+        // Retrieve project ID and authenticated user ID
+        const projectId = req.params.id;
+        const userId = req.auth.userId;
 
-    } catch{
+        // Validate Joi body
+        const schema = Joi.object({
+            userId: Joi.string().required()
+        }).required();
 
+        const { error, value } = schema.validate(req.body);
+
+        if (error) {
+            return res.status(400).json({ message: error.details[0].message });
+        }
+
+        // Validate ObjectId
+        if (!mongoose.isObjectIdOrHexString(projectId)) {
+            return res.status(400).json({ message: 'Invalid project ID' });
+        }
+
+        if (!mongoose.isObjectIdOrHexString(value.userId)) {
+            return res.status(400).json({
+                message: 'Invalid member ID'
+            });
+        }
+
+        // Search project in MongoDB
+        const project = await Project.findById(projectId);
+        if (!project) {
+            return res.status(404).json({ message: 'Project not found' });
+        }
+
+        // Validate user ID
+        const user = await User.findById(userId).select('roles');
+
+        if (!user) {
+            return res.status(401).json({
+                message: 'User not found'
+            });
+        }
+
+        // Check if user is the owner
+        const isOwner = project.owner.equals(userId);
+
+        // Check if user is a manager
+        const isManager = user.roles.includes('ROLE_MANAGER');
+
+        // Check user authorization
+        if (!isOwner && !isManager) {
+            return res.status(403).json({ message: 'Access denied' });
+        }
+
+        // Check if member exists
+        const memberExists = await User.exists({ _id: value.userId });
+        if (!memberExists) {
+            return res.status(404).json({ message: 'Member not found' });
+        }
+
+        // Add user to project
+        const result = await project.updateOne(
+            { $addToSet: { members: value.userId } }
+        );
+
+        // Check if the project still exists
+        if (!result.matchedCount) {
+            return res.status(404).json({ message: 'Project not found' });
+        }
+
+        // Check if the user is already a member
+        if (!result.modifiedCount) {
+            return res.status(409).json({ message: 'User already a member of the project' });
+        }
+
+        // Return success response
+        res.status(200).json({ message: 'User added to project successfully' });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
