@@ -318,7 +318,7 @@ const addMemberProject = async (req, res) => {
             return res.status(400).json({ message: error.details[0].message });
         }
 
-        // Validate ObjectId
+        // Validate objectID
         if (!mongoose.isObjectIdOrHexString(projectId)) {
             return res.status(400).json({ message: 'Invalid project ID' });
         }
@@ -388,12 +388,112 @@ const addMemberProject = async (req, res) => {
 // Controller function to delete a member from a project 
 
 const deleteMemberProject = async (req, res) => {
+
+    let session;
+
     try{
+        // Retrieve project ID, authenticated user ID and member ID
+        const projectId = req.params.id;
+        const userId = req.auth.userId;
+        const memberId = req.params.memberId;
 
-    } catch{
+        // Validate project ID
+        if (!mongoose.isObjectIdOrHexString(projectId)) {
+            return res.status(400).json({
+                message: 'Invalid project ID'
+            });
+        }
 
+        if (!mongoose.isObjectIdOrHexString(memberId)) {
+            return res.status(400).json({
+                message: 'Invalid member ID'
+            });
+        }
+
+        // Create session
+        session = await mongoose.startSession();
+
+        // Start transaction
+        session.startTransaction();
+
+        // Search project in MongoDB with session
+        const project = await Project.findById(projectId).session(session);
+        if (!project) {
+            await session.abortTransaction();
+            return res.status(404).json({ message: 'Project not found' });
+        }
+
+        // Validate authenticated user ID with session
+        const user = await User.findById(userId).select('roles').session(session);
+
+        if (!user) {
+            await session.abortTransaction();
+            return res.status(401).json({
+                message: 'User not found'
+            });
+        }
+
+        // Check user authorization + abort transaction before returning 403
+        const isOwner = project.owner.equals(userId);
+        const isManager = user.roles.includes('ROLE_MANAGER');
+        if (!isOwner && !isManager) {
+            await session.abortTransaction();
+            return res.status(403).json({ message: 'Access denied' });
+        }
+
+        // Check if the target user is the project owner + abort transaction before returning 409
+        const isTargetOwner = project.owner.equals(memberId);
+
+        if (isTargetOwner) {
+            await session.abortTransaction();
+            return res.status(409).json({
+                message: 'Project owner cannot be removed'
+            });
+        }
+
+        // Remove user from project with session
+        const result = await project.updateOne(
+            { $pull: { members: memberId } }
+        ).session(session);
+
+        // Check if the project still exists + abort transaction before returning 404
+        if (!result.matchedCount) {
+            await session.abortTransaction();
+            return res.status(404).json({ message: 'Project not found' });
+        }
+
+        // Abort transaction if no member was removed (404)
+        if (!result.modifiedCount) {
+            await session.abortTransaction();
+            return res.status(404).json({ message: 'Member not found in the project' });
+        }
+
+        // Reassign tasks to the project owner with session
+        await Task.updateMany(
+            { project: projectId, assignedTo: memberId },
+            { $set: { assignedTo: project.owner } }
+        ).session(session);
+
+        // Commit transaction
+        await session.commitTransaction();
+
+        // Return success response
+        res.status(200).json({ message: 'User removed from project successfully' });
+
+    } catch (error) {
+
+        if (session?.inTransaction()) {
+            await session.abortTransaction();
+        }
+
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
+
+    } finally {
+        if (session) {
+            await session.endSession();
+        }
     }
-
 };
 
 // Export the controller functions
