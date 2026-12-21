@@ -17,5 +17,8 @@ app.use('/api/users', userRoutes);
 const projectsRoutes = require('./routes/project.route');
 app.use('/api/projects', projectsRoutes);
 
+const taskRoutes = require('./routes/task.route');
+app.use('/api/tasks', taskRoutes);
+
 // Export the Express app for use in other files
 module.exports = app;
