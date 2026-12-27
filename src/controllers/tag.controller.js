@@ -1,22 +1,12 @@
-// not sure
-
 const mongoose = require('mongoose');
+const Project = require('../models/project.model');
+const User = require('../models/user.model');
+const Task = require('../models/task.model');
 const Tag = require('../models/tag.model');
-
-// Controller function to create a new tag
-const createTag = async (req, res) => {
-    try {
-        const { name } = req.body;
-        const tag = new Tag({ name });
-        await tag.save();
-        res.status(201).json(tag);
-    } catch (error) {
-        res.status(400).json({ message: error.message });
-    }
-};
+const Joi = require('joi');
 
 // Controller function to get all tags
-const getAllTags = async (req, res) => {
+const getProjectTags = async (req, res) => {
     try {
         const tags = await Tag.find();
         res.status(200).json(tags);
@@ -25,16 +15,16 @@ const getAllTags = async (req, res) => {
     }
 };
 
-// Controller function to get a tag by ID
-const getTagById = async (req, res) => {
+// Controller function to create a new tag
+const createTag = async (req, res) => {
     try {
-        const tag = await Tag.findById(req.params.id);
-        if (!tag) {
-            return res.status(404).json({ message: 'Tag not found' });
-        }
-        res.status(200).json(tag);
+        // Define Joi schema
+        const { name } = req.body;
+        const tag = new Tag({ name });
+        await tag.save();
+        res.status(201).json(tag);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        res.status(400).json({ message: error.message });
     }
 };
 
@@ -64,11 +54,16 @@ const deleteTagById = async (req, res) => {
     }
 };
 
+// Controller function to associate tag to a project
+associateTag
+
+// Controller function to dissocaite a tag from a project
+dissociateTag
+
 // Export the controller functions
 module.exports = {
     createTag,
-    getAllTags,
-    getTagById,
+    getProjectTags,
     updateTagById,
     deleteTagById
 };
