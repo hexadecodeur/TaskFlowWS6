@@ -11,6 +11,13 @@ const getProjectTags = async (req, res) => {
         const projectId = req.params.id;
         const userId = req.auth.userId;
 
+        // Validate projectId
+        if (!mongoose.isObjectIdOrHexString(projectId)) {
+            return res.status(400).json({
+                message: 'Invalid project ID'
+            });
+        }
+
         // Check if authenticated user exists
         const user = await User.exists({ _id: userId });
 
@@ -18,8 +25,20 @@ const getProjectTags = async (req, res) => {
             return res.status(401).json({ message: 'Unauthorized, please register or login' });
         }
 
+        // Find project in MongoDB
 
-        const tags = await Tag.find().sort();
+        // Check if project exists
+
+        // Check if user is a member
+
+        // Check user authorization
+
+        // Find project tags and sort alphabetically
+        const tags = await Tag.find({
+            
+        }).sort({
+            
+        });
 
         // Return HTTP 200 with tags
         res.status(200).json(tags);
