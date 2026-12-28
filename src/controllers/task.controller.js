@@ -33,21 +33,21 @@ const createTask = async (req, res) => {
         // Retrieved validated task data
         const { title, description, dueAt, priority, project, assignedTo, tags } = value;
 
-        // Validate project ID
+        // Validate project ID (inutile)
         if (!mongoose.isObjectIdOrHexString(project)) {
             return res.status(400).json({
                 message: 'Invalid project ID'
             });
         }
 
-        // Validate assignedTo user ID
+        // Validate assignedTo user ID (inutile)
         if (assignedTo !== undefined && !mongoose.isObjectIdOrHexString(assignedTo)) {
             return res.status(400).json({
                 message: 'Invalid user ID'
             });
         }
 
-        // Validate tags ID
+        // Validate tags ID (inutile)
         if (!tags.every(tagId => mongoose.isObjectIdOrHexString(tagId))) {
             return res.status(400).json({
                 message: 'Invalid tag ID'

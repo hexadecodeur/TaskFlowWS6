@@ -11,23 +11,15 @@ const getProjectTags = async (req, res) => {
         const projectId = req.params.id;
         const userId = req.auth.userId;
 
-        // Validate projectId
-        if (!mongoose.isObjectIdOrHexString(projectId)) {
-            return res.status(400).json({
-                message: 'Invalid project ID'
-            });
-        }
-
-        // Check if authenticated user exists
-        const user = await User.exists({ _id: userId });
-
-        if (!user) {
-            return res.status(401).json({ message: 'Unauthorized, please register or login' });
-        }
-
         // Find project in MongoDB
+        const existingProject = await Project.findById(projectId);
 
         // Check if project exists
+        if (!existingProject) {
+            return res.status(404).json({
+                message: 'Project not found'
+            });
+        }
 
         // Check if user is a member
 
@@ -35,7 +27,7 @@ const getProjectTags = async (req, res) => {
 
         // Find project tags and sort alphabetically
         const tags = await Tag.find({
-            
+            project: projectId
         }).sort({
             
         });
@@ -65,28 +57,6 @@ const createTag = async (req, res) => {
         if (error) {
             return res.status(400).json({
                 message: error.details[0].message
-            });
-        }
-
-        // Validate project ID
-        if (!mongoose.isObjectIdOrHexString(projectId)) {
-            return res.status(400).json({
-                message: 'Invalid project ID'
-            });
-        }
-
-        // Retrieve the authenticated user ID
-        const userId = req.auth.userId;
-        if (!userId) {
-            return res.status(401).json({ message: 'Unauthorized, please register or login'});
-        }
-
-        // Check if user exists
-        const user = await User.exists({ _id: userId });
-
-        if (!user) {
-            return res.status(401).json({
-                message: 'User not found'
             });
         }
 
