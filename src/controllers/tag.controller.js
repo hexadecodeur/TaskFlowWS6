@@ -8,17 +8,31 @@ const Joi = require('joi');
 // Controller function to get all tags
 const getProjectTags = async (req, res) => {
     try {
-        const tags = await Tag.find();
+        const projectId = req.params.id;
+        const userId = req.auth.userId;
+
+        // Check if authenticated user exists
+        const user = await User.exists({ _id: userId });
+
+        if (!user) {
+            return res.status(401).json({ message: 'Unauthorized, please register or login' });
+        }
+
+
+        const tags = await Tag.find().sort();
+
+        // Return HTTP 200 with tags
         res.status(200).json(tags);
+
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
 // Controller function to create a new tag
 const createTag = async (req, res) => {
     try {
-
         const projectId = req.params.id;
         // Define Joi schema
         const schema = Joi.object({
