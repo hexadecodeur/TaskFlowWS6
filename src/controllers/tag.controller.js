@@ -18,13 +18,93 @@ const getProjectTags = async (req, res) => {
 // Controller function to create a new tag
 const createTag = async (req, res) => {
     try {
+
+        const projectId = req.params.id;
         // Define Joi schema
-        const { name } = req.body;
-        const tag = new Tag({ name });
+        const schema = Joi.object({
+            name: Joi.string().required().trim().min(1).max(30).lowercase()
+        }).required();
+
+        // Validate request body
+        const { error, value } = schema.validate(req.body);
+
+        // Return HTTP 400 if validation fails
+        if (error) {
+            return res.status(400).json({
+                message: error.details[0].message
+            });
+        }
+
+        // Validate project ID
+        if (!mongoose.isObjectIdOrHexString(projectId)) {
+            return res.status(400).json({
+                message: 'Invalid project ID'
+            });
+        }
+
+        // Retrieve the authenticated user ID
+        const userId = req.auth.userId;
+        if (!userId) {
+            return res.status(401).json({ message: 'Unauthorized, please register or login'});
+        }
+
+        // Check if user exists
+        const user = await User.exists({ _id: userId });
+
+        if (!user) {
+            return res.status(401).json({
+                message: 'User not found'
+            });
+        }
+
+        // Find project in MongoDB
+        const existingProject = await Project.findById(projectId);
+
+        // Check if project exists
+        if (!existingProject) {
+            return res.status(404).json({
+                message: 'Project not found'
+            });
+        }
+
+        // Check if user has the necessary permissions        
+        const isMember = existingProject.members.some(
+            member => member.equals(userId)
+        );
+
+        if (!isMember) {
+            return res.status(403).json({
+                message: 'Access denied'
+            });
+        }
+
+        // Retrieved validated tag data
+        const { name } = value;
+
+        // Check if tag already exists
+        const existingTag = await Tag.findOne({ name, project: projectId });
+
+        if (existingTag) {
+            return res.status(409).json({ message: 'Tag already exists in this project'});
+        }
+
+        // Define the tag
+        const tag = new Tag({ name, project: projectId });
+
         await tag.save();
+
         res.status(201).json(tag);
+
     } catch (error) {
-        res.status(400).json({ message: error.message });
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                message: 'Tag already exists in this project'
+            });
+        }
+
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
     }
 };
 
