@@ -1,6 +1,5 @@
 const mongoose = require('mongoose');
 const Project = require('../models/project.model');
-const User = require('../models/user.model');
 const Task = require('../models/task.model');
 const Tag = require('../models/tag.model');
 const Joi = require('joi');
@@ -10,6 +9,12 @@ const getProjectTags = async (req, res) => {
     try {
         const projectId = req.params.id;
         const userId = req.auth.userId;
+
+        if (!mongoose.isObjectIdOrHexString(projectId)) {
+            return res.status(400).json({
+                message: 'Invalid project ID'
+            });
+        }
 
         // Find project in MongoDB
         const existingProject = await Project.findById(projectId);
@@ -22,15 +27,21 @@ const getProjectTags = async (req, res) => {
         }
 
         // Check if user is a member
+        const isMember = existingProject.members.some(
+            member => member.equals(userId)
+        );
 
         // Check user authorization
+        if (!isMember) {
+            return res.status(403).json({
+                message: 'Access denied'
+            });
+        }
 
         // Find project tags and sort alphabetically
         const tags = await Tag.find({
             project: projectId
-        }).sort({
-            
-        });
+        }).sort({ name: 1 });
 
         // Return HTTP 200 with tags
         res.status(200).json(tags);
@@ -45,6 +56,13 @@ const getProjectTags = async (req, res) => {
 const createTag = async (req, res) => {
     try {
         const projectId = req.params.id;
+
+        if (!mongoose.isObjectIdOrHexString(projectId)) {
+            return res.status(400).json({
+                message: 'Invalid project ID'
+            });
+        }
+        
         // Define Joi schema
         const schema = Joi.object({
             name: Joi.string().required().trim().min(1).max(30).lowercase()
@@ -70,7 +88,8 @@ const createTag = async (req, res) => {
             });
         }
 
-        // Check if user has the necessary permissions        
+        // Check if user has the necessary permissions
+        const userId = req.auth.userId;
         const isMember = existingProject.members.some(
             member => member.equals(userId)
         );
@@ -138,10 +157,10 @@ const deleteTagById = async (req, res) => {
 };
 
 // Controller function to associate tag to a project
-associateTag
+// TODO associateTag
 
 // Controller function to dissocaite a tag from a project
-dissociateTag
+// TODO dissociateTag
 
 // Export the controller functions
 module.exports = {

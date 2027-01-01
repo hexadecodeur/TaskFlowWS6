@@ -4,6 +4,9 @@ const User = require('../models/user.model');
 const Task = require('../models/task.model');
 const Tag = require('../models/tag.model');
 const Joi = require('joi');
+const Joi = require('joi');
+// Reusable ObjectId validation schema
+const objectIdSchema = Joi.string().hex().length(24);
 
 // Controller function to create a new task
 const createTask = async (req, res) => {
@@ -15,9 +18,9 @@ const createTask = async (req, res) => {
             description: Joi.string().optional().allow('', null),
             dueAt: Joi.date().required(),
             priority: Joi.string().required().valid('Low', 'Medium', 'High'),
-            project: Joi.string().required(),
-            assignedTo: Joi.string().optional(),
-            tags: Joi.array().optional().items(Joi.string().lowercase()).unique().default([])
+            project: objectIdSchema.required(),
+            assignedTo: objectIdSchema.optional(),
+            tags: Joi.array().items(objectIdSchema.lowercase()).unique().default([])
         }).required();
 
         // Validate request body
@@ -33,41 +36,8 @@ const createTask = async (req, res) => {
         // Retrieved validated task data
         const { title, description, dueAt, priority, project, assignedTo, tags } = value;
 
-        // Validate project ID (inutile)
-        if (!mongoose.isObjectIdOrHexString(project)) {
-            return res.status(400).json({
-                message: 'Invalid project ID'
-            });
-        }
-
-        // Validate assignedTo user ID (inutile)
-        if (assignedTo !== undefined && !mongoose.isObjectIdOrHexString(assignedTo)) {
-            return res.status(400).json({
-                message: 'Invalid user ID'
-            });
-        }
-
-        // Validate tags ID (inutile)
-        if (!tags.every(tagId => mongoose.isObjectIdOrHexString(tagId))) {
-            return res.status(400).json({
-                message: 'Invalid tag ID'
-            });
-        }
-
         // Retrieve the authenticated user ID
         const userId = req.auth.userId;
-        if (!userId) {
-            return res.status(401).json({ message: 'Unauthorized, please register or login'});
-        }
-
-        // Check if user exists
-        const user = await User.findById(userId).select('roles');
-
-        if (!user) {
-            return res.status(401).json({
-                message: 'User not found'
-            });
-        }
 
         // Find project in MongoDB
         const existingProject = await Project.findById(project);
@@ -82,15 +52,7 @@ const createTask = async (req, res) => {
         // Check if user has the necessary permissions
         const isOwner = existingProject.owner.equals(userId);
 
-        const isManager = user.roles.includes('ROLE_MANAGER');
-        
-        const isMember = existingProject.members.some(
-            member => member.equals(userId)
-        );
-
-        const isAuthorized = isOwner || (isManager && isMember);
-
-        if (!isAuthorized) {
+        if (!isOwner) {
             return res.status(403).json({
                 message: 'Access denied'
             });
@@ -158,13 +120,6 @@ const getAllTasks = async (req, res) => {
     try {
         const userId = req.auth.userId;
 
-        // Check if authenticated user exists
-        const user = await User.exists({ _id: userId });
-
-        if (!user) {
-            return res.status(401).json({ message: 'Unauthorized, please register or login' });
-        }
-
         // Find accessible projects (owner OR member)
         const accessibleProjects = await Project.find({
             $or: [
@@ -194,12 +149,6 @@ const getTaskById = async (req, res) => {
 
         // Verify if the authenticated user exists
         const userId = req.auth.userId;
-
-        const user = await User.exists({ _id: userId });
-
-        if (!user) {
-            return res.status(401).json({ message: 'Unauthorized, please register or login' });
-        }
 
         // Check if the task ID is valid
         if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -247,8 +196,8 @@ const updateTaskById = async (req, res) => {
             description: Joi.string().optional().allow('', null),
             dueAt: Joi.date().optional(),
             priority: Joi.string().optional().valid('Low', 'Medium', 'High'),
-            assignedTo: Joi.string().optional().allow(null),
-            tags: Joi.array().optional().items(Joi.string().lowercase()).unique()
+            assignedTo: objectIdSchema.optional().allow(null),
+            tags: Joi.array().items(objectIdSchema.lowercase()).unique().optional()
         }).min(1).required();
 
         // Validate request body
@@ -261,12 +210,6 @@ const updateTaskById = async (req, res) => {
 
         // Verify user authorization
         const userId = req.auth.userId;
-
-        const user = await User.findById(userId).select('roles');
-
-        if (!user) {
-            return res.status(401).json({ message: 'Unauthorized, please register or login' });
-        }
 
         // Check if the task ID is valid
         if (!mongoose.isObjectIdOrHexString(req.params.id)) {
@@ -367,12 +310,6 @@ const deleteTaskById = async (req, res) => {
             return res.status(400).json({ message: 'Invalid task ID' });
         }
 
-        // Verify user exists
-        const user = await User.findById(userId).select('roles');
-        if (!user) {
-            return res.status(401).json({ message: 'Unauthorized, please register or login' });
-        }
-
         // Find task in MongoDB
         const task = await Task.findById(taskId);
 
@@ -389,11 +326,11 @@ const deleteTaskById = async (req, res) => {
 
         // Check if user has the necessary permissions
         const isOwner = project.owner.equals(userId);
-        const isManager = user.roles.includes('ROLE_MANAGER');
-        const isMember = project.members.some(member => member.equals(userId));
-        const isAuthorized = isOwner || (isManager && isMember);
-        if (!isAuthorized) {
-            return res.status(403).json({ message: 'Access denied' });
+
+        if (!isOwner) {
+            return res.status(403).json({
+                message: 'Access denied'
+            });
         }
 
         // Delete task
@@ -431,12 +368,6 @@ const updateTaskState = async (req, res) => {
         // Validate task ID
         if (!mongoose.isObjectIdOrHexString(taskId)) {
             return res.status(400).json({ message: 'Invalid task ID' });
-        }
-
-        // Verify user exists
-        const user = await User.exists({ _id: userId });
-        if (!user) {
-            return res.status(401).json({ message: 'Unauthorized, please register or login' });
         }
         
         // Check if the task exists
